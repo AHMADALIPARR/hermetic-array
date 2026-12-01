@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/AHMADALIPARR/hermetic-array/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AHMADALIPARR/hermetic-array/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/AHMADALIPARR/hermetic-array/actions/workflows/release.yml"><img alt="Release" src="https://github.com/AHMADALIPARR/hermetic-array/actions/workflows/release.yml/badge.svg"></a>
-  <a href="#19-license"><img alt="License: AGPL-3.0 / Sovereign Leviathan SL-AGPL3-001" src="https://img.shields.io/badge/license-AGPL--3.0%20%2F%20Sovereign%20Leviathan%20SL--AGPL3--001-7659FF"></a>
+  <a href="#20-license"><img alt="License: AGPL-3.0 / Sovereign Leviathan SL-AGPL3-001" src="https://img.shields.io/badge/license-AGPL--3.0%20%2F%20Sovereign%20Leviathan%20SL--AGPL3--001-7659FF"></a>
   <img alt="Language: C11" src="https://img.shields.io/badge/language-C11-59E1EE">
   <img alt="Compiler: CompCert 3.17" src="https://img.shields.io/badge/compiler-CompCert%203.17-F0CA79">
   <img alt="Dialect: BQN / HAΩ" src="https://img.shields.io/badge/dialect-BQN%20%2F%20HA%CE%A9-6EE7A8">
@@ -34,6 +34,7 @@ avoiding dense matrix materialisation where possible. The repository contains:
 - a C11 array engine with explicit ownership, bounds checks and a cache-aligned pool;
 - pure array-language definitions of the same geometry;
 - `hao-bqn`, a C11 interpreter that runs the BQN-style sources;
+- the HAΩ language: `.hao` source files with their own grammar (`grammar/hao.ebnf`), run by `hao-lang` (§7);
 - Agda sketches of the invariants.
 
 The C sources are compiled and tested with the CompCert verified C compiler.
@@ -50,19 +51,20 @@ only designed, not implemented, is labelled **Proposed**.
 4. [Architecture](#4-architecture)
 5. [C11 array engine (`src/`)](#5-c11-array-engine-src)
 6. [The `hao-bqn` interpreter](#6-the-hao-bqn-interpreter)
-7. [Array-language sources (`lang/`)](#7-array-language-sources-lang)
-8. [Formal sketches (`proofs/`)](#8-formal-sketches-proofs)
-9. [Building](#9-building)
-10. [CompCert](#10-compcert)
-11. [Tests](#11-tests)
-12. [Continuous integration](#12-continuous-integration)
-13. [Known issues in the original code](#13-known-issues-in-the-original-code)
-14. [Limitations](#14-limitations)
-15. [Design philosophy](#15-design-philosophy)
-16. [Documentation index](#16-documentation-index)
-17. [Glossary](#17-glossary)
-18. [Credits](#18-credits)
-19. [License](#19-license)
+7. [The HAΩ language (`.hao`)](#7-the-haω-language-hao)
+8. [Array-language sources (`lang/`)](#8-array-language-sources-lang)
+9. [Formal sketches (`proofs/`)](#9-formal-sketches-proofs)
+10. [Building](#10-building)
+11. [CompCert](#11-compcert)
+12. [Tests](#12-tests)
+13. [Continuous integration](#13-continuous-integration)
+14. [Known issues in the original code](#14-known-issues-in-the-original-code)
+15. [Limitations](#15-limitations)
+16. [Design philosophy](#16-design-philosophy)
+17. [Documentation index](#17-documentation-index)
+18. [Glossary](#18-glossary)
+19. [Credits](#19-credits)
+20. [License](#20-license)
 
 ## 1. Status at a glance
 
@@ -75,13 +77,16 @@ only designed, not implemented, is labelled **Proposed**.
 | Parser for atoms and array literals | Implemented (minimal) | `src/parser.c` |
 | IR: lowering and evaluation of all nine ops | Implemented | `src/ir_ext.c` (the original `src/ir.c` is partial) |
 | Interpreter for the BQN-style sources | Implemented | `src/interp*.c`, binary `hao-bqn` |
+| HAΩ language (`.hao`): grammar, lexer, parser, runner, 89 glyphs, line:col errors | Implemented; 43 checks pass with GCC 14, Clang, ASan+UBSan and CompCert | `grammar/hao.ebnf`, `src/hao_lang*.c`, binary `hao-lang` (§7) |
+| Hermetic build with Nix (GCC 14, Clang, CompCert 3.18, CBQN pinned) | `nix flake check` passes | `flake.nix`, `flake.lock` (§10.2) |
+| GitHub language entry for `.hao` | Linguist kit ready; GitHub shows the language only after Linguist accepts it (§7.7) | `linguist/`, `grammars/hao.tmLanguage.json` |
 | BQN, APL, J, Klong and Q definitions | Present; the BQN files run on `hao-bqn` | `lang/` |
-| Agda formalisation | Sketches; they do not type-check (see §8) | `proofs/` |
+| Agda formalisation | Sketches; they do not type-check (see §9) | `proofs/` |
 | Compilation with CompCert | Verified: `make -f Makefile.ext check` passes | `Makefile.ext` |
-| CI: GCC 14, Clang, ASan+UBSan, CBQN cross-check, CompCert | Passing on `main` | `.github/workflows/ci.yml` (§12) |
-| Release packaging (binaries, source tarball, `SHA256SUMS`, both license files) | Releases are cut from `v*` tags; `v1.0.0` is the first. The dry run passes on pull requests | `.github/workflows/release.yml` (§12.2) |
-| Licensing | Dual: GNU AGPL-3.0 or the Sovereign Leviathan additional terms (SL-AGPL3-001); every source and text file carries the SPDX header | `LICENSE`, `LICENSE-SOVEREIGN-LEVIATHAN` (§19) |
-| Unified multi-language surface syntax and elaborator | **Proposed** | `docs/grammar.md` |
+| CI: GCC 14, Clang, ASan+UBSan, CBQN cross-check, CompCert | Passing on `main` | `.github/workflows/ci.yml` (§13) |
+| Release packaging (binaries, source tarball, `SHA256SUMS`, both license files) | Releases are cut from `v*` tags; `v1.0.0` is the first. The dry run passes on pull requests | `.github/workflows/release.yml` (§13.2) |
+| Licensing | Dual: GNU AGPL-3.0 or the Sovereign Leviathan additional terms (SL-AGPL3-001); every source and text file carries the SPDX header | `LICENSE`, `LICENSE-SOVEREIGN-LEVIATHAN` (§20) |
+| Static shape and refinement types, and an elaborator, for the unified syntax | **Proposed** (the executable `.hao` grammar of §7 is implemented; the type system in `docs/grammar.md` is not) | `docs/grammar.md` |
 | Benchmarks | None claimed | — |
 
 ## 2. Repository layout
@@ -92,6 +97,9 @@ only designed, not implemented, is labelled **Proposed**.
 hermetic-array/
 ├── Makefile                  original build of the hao CLI (gcc)
 ├── Makefile.ext              extended build: CompCert by default, gcc/clang, all tests
+├── Makefile.hao              HAΩ language build (includes Makefile.ext): hao-lang and the .hao tests
+├── flake.nix / flake.lock    Nix flake pinning GCC 14, Clang, CompCert 3.18 and CBQN; nix flake check
+├── .gitattributes            Linguist overrides (.j is J; fixtures are generated)
 ├── LICENSE                   GNU AGPL-3.0 text
 ├── LICENSE-SOVEREIGN-LEVIATHAN  Sovereign Leviathan additional terms (SL-AGPL3-001)
 ├── src/
@@ -107,7 +115,13 @@ hermetic-array/
 │   ├── ir_ext.h / .c         ir_free, parser→IR lowering, complete IR evaluator
 │   ├── interp.h / interp.c   hao-bqn lexer, parser, environments, evaluator
 │   ├── interp_prim.c         primitives, modifiers, formatting, builtins, •hao.* bridge
-│   └── interp_main.c         hao-bqn command line
+│   ├── interp_main.c         hao-bqn command line
+│   ├── hao_lang.h / .c       HAΩ language: lexer, parser, lowering to the evaluator, runner
+│   └── hao_lang_main.c       hao-lang command line
+├── grammar/hao.ebnf          the HAΩ language grammar (89 glyphs)
+├── grammars/hao.tmLanguage.json  TextMate grammar for .hao highlighting
+├── examples/                 tour, arrays, tacit, geometric, manifold, hermetic (.hao)
+├── linguist/                 Linguist kit: languages.yml entry, samples, README
 ├── lang/
 │   ├── engine.bqn sphere.bqn types.bqn group.bqn ga.bqn glyph_registry.bqn
 │   ├── ga_ext.bqn            Cross, GeoProd3, Exterior3 (completes ga.bqn without ⟕)
@@ -120,7 +134,9 @@ hermetic-array/
 │   ├── test_sphere.c         original sphere-exp unit-norm test
 │   ├── test_array_ext.c test_geom_ext.c test_ir_ext.c test_interp.c
 │   ├── run_bqn_tests.sh      runs tests/bqn/*.bqn and compares with *.expected
-│   └── bqn/                  10 BQN test files plus expected output
+│   ├── bqn/                  10 BQN test files plus expected output
+│   ├── run_hao_tests.sh      grammar/parser glyph check, tests/hao/*.hao and the examples
+│   └── hao/                  24 .hao test files (17 negative) plus expected output; examples/ outputs
 └── docs/
     ├── grammar.md compatibility.md README.md operators/ references/
     ├── interpreter.md        hao-bqn dialect and coverage
@@ -263,7 +279,7 @@ Recursive geometric state, where $`\Phi`$ is a pure function preserving declared
 G_{n+1} = \Phi(G_n), \qquad X_{n+1} = \mathrm{Exp}_{X_n}(\eta_n V_n)
 ```
 
-HAΩ (`lang/engine.bqn`, fuel-bounded recursion with $`\eta_n = \eta`$ and $`V_n = v`$) · C kernel `hao_evolve_sphere(x, v, η, steps, out)` · bridge `•hao.Evolve x v η n`. Both reuse `v` unchanged at every step (see §13):
+HAΩ (`lang/engine.bqn`, fuel-bounded recursion with $`\eta_n = \eta`$ and $`V_n = v`$) · C kernel `hao_evolve_sphere(x, v, η, steps, out)` · bridge `•hao.Evolve x v η n`. Both reuse `v` unchanged at every step (see §14):
 
 ```bqn
 Evolve ← {
@@ -371,7 +387,7 @@ for length mismatches and −3 for a failed precondition. The `_ext` modules use
 | `hao_array_create`, `hao_array_free`, `hao_array_element_size` | construction and release |
 | `hao_array_ptr`, `hao_array_check_bounds` | bounds-checked element addressing |
 | `hao_reshape` | reshape; returns NULL unless the element count matches exactly |
-| `hao_permute_axes` | axis permutation (see §13) |
+| `hao_permute_axes` | axis permutation (see §14) |
 | `hao_rotate(a, axis, k, out)` | cyclic rotation along an axis |
 | `hao_inner`, `hao_norm`, `hao_normalize` | 4-wide unrolled inner product, Euclidean norm, normalisation |
 | `hao_evolve_sphere(x, v, η, steps, out)` | fuel-bounded sphere evolution with unit and tangency precondition checks |
@@ -385,7 +401,7 @@ for length mismatches and −3 for a failed precondition. The `_ext` modules use
 | `hao_is_unit`, `hao_is_tangent`, `hao_is_orthogonal`, `hao_is_rotation` | predicates (`hao_is_rotation` checks orthogonality only) |
 | `hao_array_sphere_exp` | array-level Exp with shape checks (used by `tests/test_sphere.c`) |
 | `hao_geodesic(x, y, t, out)` | slerp between unit vectors |
-| `hao_geometric_product`, `hao_exterior`, `hao_sandwich`, `hao_group_act` | early GA and group stubs (see §13) |
+| `hao_geometric_product`, `hao_exterior`, `hao_sandwich`, `hao_group_act` | early GA and group stubs (see §14) |
 | `hao_quat_mul`, `hao_quat_rotate` | quaternion product and rotation |
 
 ### 5.3 `src/parser.h` / `src/parser.c` — parser (original)
@@ -400,7 +416,7 @@ releases the tree.
 
 The op set is `IR_LOAD`, `IR_STORE`, `IR_RESHAPE`, `IR_PERMUTE`, `IR_EXP`,
 `IR_DOT`, `IR_NORM`, `IR_GEO_PROD` and `IR_EVOLVE`. `ir_from_node` and
-`ir_eval` are partial (see §13). `ir_free` is declared here and defined in
+`ir_eval` are partial (see §14). `ir_free` is declared here and defined in
 `src/ir_ext.c`.
 
 ### 5.5 `src/toolchain.h` / `src/toolchain.c`, `src/main.c`, `src/glyph.c` (original)
@@ -595,15 +611,231 @@ Other builtins: `Sin Cos Tan Arcsin Arccos Arctan Sinh Cosh Tanh Exp Log Sqrt Ab
 | display | `•Repr` matches CBQN's source form | CBQN's box display (values print as `2‿3⥊⟨ … ⟩`) |
 | performance | — | values are boxed; no SIMD kernels |
 
-## 7. Array-language sources (`lang/`)
+## 7. The HAΩ language (`.hao`)
 
-### 7.1 BQN-style files (run on `hao-bqn`)
+HAΩ has its own source language with its own file extension, `.hao`. One
+grammar, [`grammar/hao.ebnf`](grammar/hao.ebnf), unifies the BQN, APL and
+Klong spellings and the geometric-algebra and manifold operators of the C
+engine. The repository's own C11 code parses and runs it:
+
+- `src/hao_lang.c` is the lexer, the recursive-descent parser and the runner;
+- the parser lowers each program to the node tree of the `hao-bqn` evaluator
+  (`src/interp.c`, `src/interp_prim.c`);
+- that evaluator runs it on the C11 array engine (`src/array*.c`, `src/geom*.c`).
+
+No existing source file was changed to add the language. It needs no Python,
+CBQN or any other runtime.
+
+### 7.1 Running `.hao` programs
+
+```console
+$ make -f Makefile.hao                      # builds bin-ccomp/hao-lang with CompCert
+$ bin-ccomp/hao-lang examples/tour.hao
+4
+⟨ 32 ¯3 6 ¯3 ⟩
+⟨ 0 1 0 ⟩
+1.5707963267948966
+"Klong"
+2‿3⥊⟨ 0 1 2 3 4 5 ⟩
+```
+
+[`examples/tour.hao`](examples/tour.hao), the program above:
+
+```text
+Avg ← +´ ÷ ≠                # a train: sum divided by count
+Avg 1 2 3 4 10
+1‿2‿3 ⊙ 4‿5‿6               # geometric product: scalar, then bivector e23 e31 e12
+q ← 0‿0‿1 ⟳ π÷2             # rotor: a quarter turn about e3
+⌊0.5 + q ⊚ 1‿0‿0            # the sandwich takes e1 to e2
+1‿0‿0 ∡ 0‿1‿0               # geodesic distance on the sphere
+:[3 > 2; "Klong"; "no"]     # Klong conditional
+2‿3 ⍴ ⍳ 6                   # APL spellings
+```
+
+Each top-level statement that is not an assignment prints its value.
+
+| Command | Effect |
+|---------|--------|
+| `hao-lang file.hao …` | run the files in order, in one global environment |
+| `hao-lang -e 'expr'` | run one line of source |
+| `hao-lang --quiet file.hao` | do not print statement values (`•Show` and `•Out` still print) |
+| `hao-lang --ast file.hao` | print the parsed tree instead of running it |
+| `hao-lang --glyphs` | print the 89 primitive glyphs with their grammar production and meaning |
+| `nix run . -- file.hao` | the same through the Nix flake (§10.2) |
+
+Exit status: 0 on success, 1 for a runtime error, 2 for a syntax error or bad
+usage. Both kinds of error give the file, line and column:
+
+```console
+$ printf '1 + (2' > bad.hao && bin-ccomp/hao-lang bad.hao
+bad.hao:1:5: syntax error: missing ')' to close '('
+$ printf 'v ← 1‿2‿3\nv + 1‿2\n' > bad2.hao && bin-ccomp/hao-lang bad2.hao
+bad2.hao:2:3: runtime error: length error: shapes do not agree
+```
+
+### 7.2 Grammar
+
+The full grammar is [`grammar/hao.ebnf`](grammar/hao.ebnf) (ISO 14977 EBNF).
+Each structural production maps to a parse function in `src/hao_lang.c`; the comment
+at the top of that file lists the pairs. Evaluation is right to left, as in
+BQN, and spelling decides each token's syntactic role.
+
+| Construct | Syntax | Notes |
+|-----------|--------|-------|
+| statement separators | newline, `⋄`, `,` | |
+| comments | `# …`, `⍝ …`, `:"…"` | BQN, APL, Klong |
+| numbers | `3`, `¯2.5`, `1e¯3`, `π`, `∞` | `¯` is high minus |
+| vectors | `1 2 3` | APL / Klong juxtaposition of numbers |
+| strands | `1‿2‿3`, `a‿"b"` | BQN |
+| lists, arrays | `⟨1, "two", '3'⟩`, `[1‿2, 3‿4]`, `⍬` | `[ ]` merges its items into a higher-rank array |
+| names | `v`, `Avg`, `•Show`, `•hao.Rotor` | case-insensitive; an upper-case first letter makes a function, lower case a subject |
+| assignment | `a ← 1`, `a ↩ 2`, `a :: 3` | `::` is Klong's spelling of `←` |
+| application | `F x`, `w F x` | right to left: `a F b G c` is `a F (b G c)` |
+| trains | `(F G H)`, `(G H)` | fork $`(F\,x)\;G\;(H\,x)`$, atop $`G\,(H\,x)`$; a left tine may be a subject: `(2 × ⊢)` |
+| 1-modifiers | `F¨`, `+´`, `F⍨` | bind to the left, tighter than application |
+| 2-modifiers | `F∘G`, `2⊸×`, `F⍤1` | the right operand is a single atom |
+| outer product | `∘.×` | APL; the same as `×⌜` |
+| blocks | `{𝕩 + 1}`, `{⍺ × ⍵}` | a function if it uses `𝕩 𝕨 𝕊` or `⍵ ⍺ ∇`; otherwise run in place |
+| recursion | `𝕊`, `∇` | the enclosing function |
+| guards | `{𝕩 < 2 ? 𝕩 ⋄ …}` | inside blocks |
+| conditional | `:[c; t; f]`, `:[c1; t1; c2; t2; f]` | Klong |
+
+The parse tree printed by `--ast` shows the reductions, for example:
+
+```console
+$ bin-ccomp/hao-lang --ast -e 'Avg ← +´ ÷ ≠' -e '1‿2‿3 ⊙ 4‿5‿6'
+(← avg (fork (mod1 ´ +) ÷ ≠))
+(dyad ⊙ (strand 1 2 3) (strand 4 5 6))
+```
+
+### 7.3 Glyphs
+
+89 primitive glyphs, each with one meaning. APL spellings lower to the
+canonical BQN primitive, so they are aliases, not a second dialect.
+
+| Group (`grammar/hao.ebnf` production) | Count | Glyphs |
+|--------------------------------------|-------|--------|
+| BQN functions (`fn_glyph_bqn`) | 43 | `+ - × ÷ ⋆ √ ⌊ ⌈ \| ¬ ∧ ∨ < > ≤ ≥ = ≠ ≡ ≢ ⊣ ⊢ ⥊ ∾ ≍ ⋈ ↑ ↓ ↕ « » ⌽ ⍉ / ⍋ ⍒ ⊏ ⊑ ⊐ ∊ ⍷ ⊔ !` |
+| HAΩ engine functions (`fn_glyph_hao`) | 7 | `⍡ ⊗ ⊙ ⟂ ↻ ⌁ ⍣` |
+| HAΩ geometric-algebra and manifold kernels (`fn_glyph_kernel`) | 10 | `⋀ ⨼ † ⋅ ‖ ⊚ ⇝ ⇜ ∡ ⟳` |
+| APL function spellings (`fn_glyph_apl`) | 6 | `⍴` = `≢⊘⥊`, `⍳` = `↕⊘⊐`, `⍸` = `/⊘⍋`, `⊃` = `⊑`, `⍕` = `•Fmt`, `*` = `⋆` |
+| BQN 1-modifiers (`mod1_glyph_bqn`) | 9 | `` ˙ ˜ ˘ ¨ ⌜ ´ ˝ ` ⁼ `` |
+| APL 1-modifier spellings (`mod1_glyph_apl`) | 3 | `⍨` = `˜`, `⌿` = `˝`, `⍀` = `` ` `` |
+| BQN 2-modifiers (`mod2_glyph_bqn`) | 10 | `∘ ○ ⊸ ⟜ ⌾ ⊘ ◶ ⎉ ⍟ ⎊` |
+| APL 2-modifier spelling (`mod2_glyph_apl`) | 1 | `⍤` = `⎉` |
+
+The geometric and manifold glyphs call the C engine:
+
+| Glyph | Meaning | Engine call |
+|-------|---------|-------------|
+| `a ⊙ b` | geometric product $`ab = a\cdot b + a\wedge b`$ (3-vectors give scalar, e23, e31, e12; 8-component multivectors give a multivector) | `hao_geometric_product3`, `hao_mv_product` |
+| `a ⋀ b` | wedge product of 3-vectors (e23, e31, e12) | `hao_wedge3` (`•hao.Wedge`) |
+| `a ⨼ b` | left contraction of multivectors | `hao_mv_left_contract` (`•hao.MvContract`) |
+| `† a` | reversion: negates grades 2 and 3 | `hao_mv_reverse` (`•hao.MvReverse`) |
+| `a ⋅ b` | inner product | `hao_inner` (`•hao.Inner`) |
+| `‖ a` | Euclidean norm | `hao_norm` (`•hao.Norm`) |
+| `axis ⟳ θ` | rotor $`R = \cos\tfrac{\theta}{2} - \sin\tfrac{\theta}{2}\,B`$ for the plane $`B`$ normal to the axis | `hao_rotor_from_axis_angle` (`•hao.Rotor`) |
+| `R ⊚ v` | sandwich $`R\,v\,\tilde{R}`$ (rotation) | `hao_rotor_sandwich` (`•hao.Sandwich`) |
+| `x ⇝ v` | exponential map on the sphere | `hao_array_sphere_exp` (`•hao.SphereExp`) |
+| `x ⇜ y` | logarithm map, the inverse of `⇝` | `hao_sphere_log` (`•hao.Log`) |
+| `x ∡ y` | geodesic distance | `hao_sphere_distance` (`•hao.Distance`) |
+| `x ⌁ y` | geodesic midpoint | `hao_geodesic` at $`t = \tfrac{1}{2}`$ |
+| `a ⊗ b` | tensor (outer) product | `hao_outer` |
+| `a ⟂ b` | orthogonality test: 1 when $`\lvert a\cdot b\rvert < 10^{-8}`$ | `hao_inner` |
+
+For a unit vector $`x`$ and a tangent vector $`v`$ ($`x\cdot v = 0`$), `x ⇝ v` is
+
+```math
+\exp_x(v) = \cos\lVert v\rVert\,x + \sin\lVert v\rVert\,\frac{v}{\lVert v\rVert},
+```
+
+and `x ⇜ y` returns the tangent vector $`v`$ with $`\exp_x(v) = y`$, so
+$`\lVert v\rVert`$ is the geodesic distance `x ∡ y`.
+
+### 7.4 Examples
+
+| File | Shows |
+|------|-------|
+| [`examples/tour.hao`](examples/tour.hao) | one line of each kind (§7.1) |
+| [`examples/arrays.hao`](examples/arrays.hao) | vectors, strands, reshape, transpose, reductions, selection, grouping |
+| [`examples/tacit.hao`](examples/tacit.hao) | forks, atops, subject tines, modifiers, a polynomial as a train |
+| [`examples/geometric.hao`](examples/geometric.hao) | $`uv = u\cdot v + u\wedge v`$, reversion, grades, contraction, rotors and rotations |
+| [`examples/manifold.hao`](examples/manifold.hao) | distance, exponential and logarithm maps, $`\exp\circ\log = \mathrm{id}`$, a geodesic walk |
+| [`examples/hermetic.hao`](examples/hermetic.hao) | BQN, APL and Klong spellings in one fuel-bounded flow on the sphere |
+
+The expected output of each example is in `tests/hao/examples/`, and the test
+runner checks it on every build.
+
+### 7.5 Tests
+
+`tests/run_hao_tests.sh` (run by `make -f Makefile.hao check` and `hao-check`)
+makes four kinds of check:
+
+1. **Grammar against parser.** For each glyph production in `grammar/hao.ebnf`,
+   the set of quoted glyphs must equal what `hao-lang --glyphs` reports for that
+   production, and the total must equal the 89 declared in the grammar. Deleting
+   one glyph from the grammar makes this check fail.
+2. **TextMate grammar.** `grammars/hao.tmLanguage.json` must contain every glyph.
+3. **Programs.** Each `tests/hao/*.hao` runs with the flags on its `# flags:`
+   line. Its stdout and stderr must equal `tests/hao/<name>.expected`, and its
+   exit status must equal its `# exit:` line.
+4. **Examples.** Each `examples/*.hao` and `linguist/samples/*.hao` must give
+   its expected output.
+
+| Tests | Count | Covers |
+|-------|-------|--------|
+| `bqn_primitives` | 1 | all 43 BQN function glyphs, monadic and dyadic, and all BQN modifiers. The file is also valid BQN, and with `CBQN=…` the runner checks that CBQN prints the same lines |
+| `hao_glyphs` | 1 | every HAΩ glyph, compared with the `•hao.*` call it lowers to and with hand-computed values |
+| `apl_klong`, `arrays`, `trains`, `blocks` | 4 | APL and Klong spellings, arrays, tacit code, blocks, recursion, guards, closures |
+| `parse_tree` | 1 | the `--ast` tree for every construct in §7.2 |
+| `err_*` (syntax) | 12 | unclosed `(` `⟨`, side-by-side subjects, `?` outside a block, missing operands, `𝕩` outside a block, unknown glyph, `:[` arity, bad number, unterminated string, `_modifier` |
+| `err_*` (runtime) | 5 | shape mismatch, undefined name, `⍣` raise, `⇝` off the sphere, `⍡` count mismatch |
+| examples and samples | 9 | §7.4 and the Linguist samples |
+
+```console
+$ make -f Makefile.hao CC=/opt/compcert/bin/ccomp hao-check | tail -n 1
+hao tests: 43 passed, 0 failed
+```
+
+With `CBQN=…` the CBQN cross-check is a 44th check, as in `nix flake check`.
+
+### 7.6 What the language does not cover
+
+- user-defined modifiers (`_m`, `_m_`, `𝕗`, `𝕘`): the evaluator has none, so
+  `_name` is a syntax error;
+- destructuring assignment (`⟨a, b⟩ ← …`), namespaces and block headers;
+- `⊒`, which the evaluator does not implement, so it is not in the grammar;
+- rank-0 arrays print as atoms (`2‿5 ∊ 1‿2‿3` is fine, but `2 ∊ 1‿2‿3` prints
+  `1` where CBQN gives the rank-0 array `<1`);
+- a runtime error stops the program; it has no `try` other than `⎊`.
+
+### 7.7 GitHub's language bar
+
+GitHub shows a language only after [Linguist](https://github.com/github-linguist/linguist)
+accepts it. `.hao` files are not counted at all until then, and
+`.gitattributes` cannot create a language. Linguist's rule for a new extension
+is at least 2000 `.hao` files indexed by GitHub search in the last year,
+excluding forks, from many different users. The maintainers filter out a
+language's own author with `-user:`, so files in this account will not count.
+[`linguist/`](linguist/README.md) holds the kit for the Linguist pull request:
+the `languages.yml` entry (`Hermetic Array`, `.hao`, `#7B5CD6`,
+`tm_scope: source.hao`, `ace_mode: text`), samples, and the steps. It also
+notes that Linguist accepts only permissively licensed grammars.
+
+`.gitattributes` corrects what GitHub shows today. Linguist read
+`lang/engine.j` and `lang/recursion.j` as JASS (1707 bytes); they are J and are
+now marked `linguist-language=J`. Expected-output fixtures and `flake.lock` are
+marked `linguist-generated`.
+
+## 8. Array-language sources (`lang/`)
+
+### 8.1 BQN-style files (run on `hao-bqn`)
 
 | File | Definitions | Result on `hao-bqn` |
 |------|-------------|---------------------|
 | `engine.bqn` | `Norm Dot Normalize Sinc SphereExp Geodesic Evolve Reshape Permute Rotate` | all run; `Evolve` matches the C kernel `hao_evolve_sphere` exactly |
 | `sphere.bqn` | `Norm Dot Sinc SphereExp IsUnit IsTangent Evolve` (single step) | all run |
-| `types.bqn` | `UnitVector Tangent Geodesic Rotate` | refinements pass or raise `not unit` / `not tangent`; see §13 for `Geodesic` and `Rotate` |
+| `types.bqn` | `UnitVector Tangent Geodesic Rotate` | refinements pass or raise `not unit` / `not tangent`; see §14 for `Geodesic` and `Rotate` |
 | `group.bqn` | `Act Orbit Stabilizer Compose Inverse` | all run |
 | `ga.bqn` | `GeoProd Exterior Reversion Grade` | `Reversion` and `Grade` run; `GeoProd` and `Exterior` stop on the undefined `⟕` |
 | `glyph_registry.bqn` | `Registry` (binds ⊗ ∧ ∘ ⟂ ⊙ ↻ ⌁ ⍉ ⌽ ⍤ to their names) | runs; `Registry 0` is `"rank"` |
@@ -632,7 +864,7 @@ The values were cross-checked with an independent Python computation, for
 example `Exp_x(v)` = (0.9950041652780258, 0.09983341664682815, 0) and the
 three-step evolution = (0.9962554647802354, 0.1497502030301618, 0).
 
-### 7.2 APL, J, Klong and Q files
+### 8.2 APL, J, Klong and Q files
 
 These are native source for their own interpreters. No APL, J, Klong or Q
 interpreter was run against them for this README, so their behaviour is
@@ -651,7 +883,7 @@ interpreter was run against them for this README, so their behaviour is
 | `recursion.klong` | `.evolve_sphere .geodesic_chain` |
 | `q_engine.q` | `norm dot normalize sphere_exp evolve` in Q |
 
-## 8. Formal sketches (`proofs/`)
+## 9. Formal sketches (`proofs/`)
 
 The Agda files state the invariants the engine is meant to preserve. They are
 sketches: most "proofs" are `refl` standing in for real arguments, and several
@@ -680,9 +912,9 @@ exit status 42. The first errors are:
 None of these files is connected to the C runtime by extraction or verified
 compilation.
 
-## 9. Building
+## 10. Building
 
-### 9.1 Targets
+### 10.1 Targets
 
 | Command | Builds | Compiler |
 |---------|--------|----------|
@@ -692,6 +924,9 @@ compilation.
 | `make -f Makefile.ext check` | builds, then runs the five C tests and `tests/run_bqn_tests.sh` | as selected |
 | `make -f Makefile.ext check CBQN=/path/to/BQN` | also runs the plain-BQN test file under CBQN | as selected |
 | `make -f Makefile.ext clean` | removes `obj-$(CC)` and `bin-$(CC)` | — |
+| `make -f Makefile.hao` | everything above plus `bin-ccomp/hao-lang` (`Makefile.hao` includes `Makefile.ext`) | as selected with `CC=` |
+| `make -f Makefile.hao check` | `Makefile.ext check`, then `tests/run_hao_tests.sh` | as selected |
+| `make -f Makefile.hao hao-check` | only `hao-lang` and the `.hao` tests | as selected |
 
 `Makefile.ext` adds `-D_POSIX_C_SOURCE=200809L`. Without it, `strndup` in
 `src/parser.c` is undeclared under `-std=c11`, and the original `make` stops
@@ -705,7 +940,7 @@ make: *** [Makefile:22: src/parser.o] Error 1
 ```
 
 With the define passed explicitly, the original build succeeds. `hao` then
-parses its argument, `ir_eval` declines the literal (§13), and only the memory
+parses its argument, `ir_eval` declines the literal (§14), and only the memory
 report prints, on stderr:
 
 ```console
@@ -713,12 +948,31 @@ $ make CFLAGS='-std=c11 -Wall -Wextra -O2 -D_POSIX_C_SOURCE=200809L -I src' > /d
 HAO memory: current=1048576 peak=1048576 allocs=1 pool_used=0 pool_peak=0
 ```
 
-## 10. CompCert
+### 10.2 Nix (hermetic build)
+
+`flake.nix` pins every tool to one nixpkgs revision, recorded in `flake.lock`:
+nixos-unstable `e713fda5ec9fad59317d86214b1ee646a11896ea` (2026-11-29). It
+provides GCC 14.4.0, Clang 21.1.8, CompCert 3.18 and CBQN 0.12.0. CompCert is
+under the INRIA non-commercial licence, which nixpkgs marks unfree, so the
+flake allows that one package by name, and Nix builds it and its Rocq
+dependencies from source. Agda is not included because the proofs do not
+type-check (§9).
+
+| Command | Does |
+|---------|------|
+| `nix flake check -L` | four checks: GCC 14, Clang, GCC with ASan+UBSan, and CompCert. Each builds with `Makefile.hao` and runs `check`: the five C tests, the BQN tests, and the `.hao` tests, with CBQN as the reference |
+| `nix build` | `hao`, `hao-bqn` and `hao-lang` built with GCC 14, in `result/bin/` |
+| `nix build .#compcert` | the same programs built with CompCert |
+| `nix run . -- file.hao` | run a HAΩ program |
+| `nix develop` | a shell with GCC 14, Clang, CompCert, CBQN and make |
+
+
+## 11. CompCert
 
 The C sources are compiled with CompCert, the formally verified optimising C
 compiler.
 
-### 10.1 Building CompCert (as done for this repository)
+### 11.1 Building CompCert (as done for this repository)
 
 - **Source:** CompCert tag `v3.18`. Its `VERSION` file says 3.17, and so does `ccomp -version`.
 - **Toolchain:** Coq 8.20.1, OCaml 5.3.0 and Menhir 20240715 from Debian packages.
@@ -737,7 +991,7 @@ $ /opt/compcert/bin/ccomp -version
 The CompCert C verified compiler, version 3.17
 ```
 
-### 10.2 Verified results
+### 11.2 Verified results
 
 ```console
 $ make -f Makefile.ext CC=/opt/compcert/bin/ccomp check 2>&1 | grep -E 'passed|PASS|FAIL|bqn tests'
@@ -772,9 +1026,9 @@ New code avoids the C features CompCert does not support:
 | no `long double`, so glibc's `isnan` / `isinf` macros fail | NaN is tested as `x != x`; infinity as `> DBL_MAX` |
 | `INFINITY` / `HUGE_VAL` expand to out-of-range literals | infinity is computed at run time (`1.0 / hb_zero`) |
 
-## 11. Tests
+## 12. Tests
 
-### 11.1 Test suites
+### 12.1 Test suites
 
 | Test | Kind | Covers |
 |------|------|--------|
@@ -786,6 +1040,7 @@ New code avoids the C features CompCert does not support:
 | `tests/bqn/lang_*.bqn` | BQN | each original `lang/*.bqn` file, plus all of them loaded together |
 | `tests/bqn/hao_glyphs.bqn` | BQN | HAΩ glyphs and every `•hao.*` builtin |
 | `tests/bqn/bqn_prims.bqn` | BQN (strict) | standard BQN primitives and modifiers; also run under CBQN |
+| `tests/hao/*.hao`, `examples/*.hao` | HAΩ language | grammar/parser glyph agreement, all 89 glyphs, trains, blocks, APL and Klong spellings, parse trees, 17 negative tests with line:col messages (§7.5) |
 
 Each `tests/bqn/*.bqn` file asserts with `!`. It names the files it loads on a
 `# load:` line, and its output must match `tests/bqn/<name>.expected`.
@@ -807,7 +1062,7 @@ $ CBQN=$(command -v BQN) sh tests/run_bqn_tests.sh bin-ccomp/hao-bqn | grep CBQN
 PASS bqn_prims (CBQN reference)
 ```
 
-### 11.2 Test matrix (local runs)
+### 12.2 Test matrix (local runs)
 
 | Compiler | C tests (5) | BQN tests (10) | Warnings, all in original files |
 |----------|-------------|----------------|---------------------------------|
@@ -817,12 +1072,20 @@ PASS bqn_prims (CBQN reference)
 | GCC with `-fsanitize=address,undefined` | pass | 10 / 10 | no sanitizer reports |
 | CBQN (reference, `2bf102f`) | — | `bqn_prims` passes | — |
 
-## 12. Continuous integration
+The HAΩ language suite (`make -f Makefile.hao hao-check`, §7.5) gives
+`hao tests: 43 passed, 0 failed` with CompCert 3.18 (the Nix build), GCC
+14.2.0, Clang 18.1.8 and GCC with ASan+UBSan, with no warnings from
+`src/hao_lang*.c`. With `CBQN=…` the runner adds a 44th check: CBQN prints
+the same output for `tests/hao/bqn_primitives.hao`. `nix flake check` repeats the four builds with
+the pinned GCC 14.4.0, Clang 21.1.8 and CompCert 3.18 (§10.2).
 
-Two GitHub Actions workflows run on `ubuntu-24.04`. Both only call
-`make -f Makefile.ext …`, so CI checks exactly what §9–§11 run locally.
+## 13. Continuous integration
 
-### 12.1 `CI` — [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+Two GitHub Actions workflows run on `ubuntu-24.04`. They only call
+`make -f Makefile.ext …`, `make -f Makefile.hao …` and `nix flake check`, so CI
+checks exactly what §10–§12 run locally.
+
+### 13.1 `CI` — [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
 Runs on every push to `main`, on `v*` tags, on every pull request, and on demand.
 
@@ -833,6 +1096,9 @@ Runs on every push to `main`, on `v*` tags, on every pull request, and on demand
 | `gcc-14 ASan+UBSan / make -f Makefile.ext check` | GCC 14, `-O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined` | all tests; any sanitizer report fails the job |
 | `CBQN reference for plain-BQN tests` | GCC 14 + CBQN `2bf102f` (cached) | `tests/run_bqn_tests.sh` with `CBQN=…`, so `bqn_prims` is cross-checked against CBQN |
 | `CompCert 3.18 / make -f Makefile.ext check` | CompCert `v3.18` built from source (cached) | all C and BQN tests with `ccomp` |
+| `nix flake check (GCC 14, Clang, ASan+UBSan, CompCert 3.18)` | the toolchains pinned in `flake.lock` | `nix flake check -L` (§10.2) |
+
+Every job except `nix` also runs the HAΩ language tests (`make -f Makefile.hao … hao-check`, or `tests/run_hao_tests.sh` with `CBQN=…` in the CBQN job).
 
 CompCert is built with Ubuntu's Coq 8.18, OCaml and Menhir and cached under the
 key `compcert-v3.18-ubuntu-24.04-coq8.18`. A cold build takes about 4 minutes
@@ -841,7 +1107,7 @@ key `compcert-v3.18-ubuntu-24.04-coq8.18`. A cold build takes about 4 minutes
 restores `/opt/compcert` and runs the tests. The CompCert jobs have a 30-minute
 `timeout-minutes`, and `apt-get` retries downloads 3 times.
 
-The native jobs use `gcc-14` instead of the runner's default GCC 13.3; see §13.
+The native jobs use `gcc-14` instead of the runner's default GCC 13.3; see §14.
 
 Runs on `main`:
 
@@ -850,7 +1116,7 @@ Runs on `main`:
 | `951c5ef` merge of #2 | [45311536175](https://github.com/AHMADALIPARR/hermetic-array/actions/runs/45311536175) | all 5 jobs pass |
 | `c08ece4` Fix LaTeX formatting in README.md | [45311723061](https://github.com/AHMADALIPARR/hermetic-array/actions/runs/45311723061) | all 5 jobs pass |
 
-### 12.2 `Release` — [`.github/workflows/release.yml`](.github/workflows/release.yml)
+### 13.2 `Release` — [`.github/workflows/release.yml`](.github/workflows/release.yml)
 
 Runs on `v*` tags, on pull requests that change the workflow, and on demand.
 
@@ -875,14 +1141,14 @@ The tag starts both workflows. `Release` builds and checks with GCC 14 and
 CompCert, and every archive it publishes contains `LICENSE` and
 `LICENSE-SOVEREIGN-LEVIATHAN`; the `publish release` job fails if one is missing.
 
-## 13. Known issues in the original code
+## 14. Known issues in the original code
 
 These are in the original files, which are left exactly as written. Each one
 has a separate, working addition next to it.
 
 | Location | Issue | Evidence | Working addition |
 |----------|-------|----------|------------------|
-| `src/parser.c:82` | `strndup` is undeclared under `-std=c11` | the original `make` fails on GCC 14 (§9) | `-D_POSIX_C_SOURCE=200809L` in `Makefile.ext` |
+| `src/parser.c:82` | `strndup` is undeclared under `-std=c11` | the original `make` fails on GCC 14 (§10) | `-D_POSIX_C_SOURCE=200809L` in `Makefile.ext` |
 | `hao_permute_axes` (`src/array.c`) | applies the inverse permutation, and writes out of bounds when the permutation is not an involution | ASan heap-buffer-overflow at `src/array.c:207` for perm 1‿2‿0 on shape 2‿3‿4 | `hao_transpose_axes`: shape 3‿4‿2, ravel 0 12 1 13 2 14 … (matches numpy) |
 | `hao_quat_rotate` (`src/geom.c`) | `hao_quat_mul(tmp, qinv, tmp)` aliases its output | a 90° turn about z sends (1,0,0) to (0, 0.5, 0) | `hao_rotor_apply` / `hao_quat_sandwich` give (0, 1, 0) |
 | `hao_geometric_product` | drops the e12 component; output uninitialised for n < 3 | code reading | `hao_geometric_product3`, `hao_mv_product` |
@@ -897,7 +1163,7 @@ has a separate, working addition next to it.
 | `lang/types.bqn` `Rotate` | `q × v × Conj q` is elementwise | 4-quaternion against 3-vector is a length error | `•hao.Sandwich` |
 | `sphere.bqn` / `engine.bqn` | both define `Evolve` | the file loaded last wins | — |
 | `Norm ← +´×˘` | the squared norm | `Norm 3‿4` is 25 | `•hao.Norm` (5) |
-| `proofs/*.agda` | do not type-check | §8 | — |
+| `proofs/*.agda` | do not type-check | §9 | — |
 | `Evolve` (`engine.bqn`) and `hao_evolve_sphere` | reuse the same `v` at every step instead of transporting it, so after the first step `v` is no longer tangent and the state leaves $`S^n`$ | `•hao.Norm (•hao.Evolve 1‿0‿0 0‿0.05‿0 1 3)` is 1.0074473060225322, not 1 | — |
 
 One issue is in an addition rather than the original code: built with GCC 13.3
@@ -906,16 +1172,19 @@ at `-O2` (the `ubuntu-24.04` runner's default `gcc`), `hao-bqn` reports
 branch in `join2` (`src/interp_prim.c`). The same source passes at `-O1`, with
 `-fno-tree-vrp` or `-fno-thread-jumps`, and with GCC 14, Clang 18 and CompCert,
 and UBSan reports nothing. It has not been reduced to a confirmed compiler bug,
-so CI builds with `gcc-14` (§12).
+so CI builds with `gcc-14` (§13).
 
-## 14. Limitations
+## 15. Limitations
 
 - `hao-bqn` covers the subset of BQN listed in §6.6. It is not a full CBQN
   replacement: there are no namespaces, no user-defined modifiers, no block
   headers and no box display, and values are boxed.
 - The HAΩ dialect rules (§6.2) are inferred from the original sources; the
-  repository has no separate specification for them. `docs/grammar.md`
-  describes the intended unified syntax, which is still **Proposed**.
+  repository has no separate specification for them. The `.hao` language
+  (§7) has one, `grammar/hao.ebnf`. The static type system described in
+  `docs/grammar.md` is still **Proposed**.
+- The HAΩ language inherits the evaluator's gaps (§7.6): no user-defined
+  modifiers, destructuring or namespaces, and no `⊒`.
 - The APL, J, Klong and Q files were not run.
 - The Agda files are not machine-checked proofs, and nothing links them to the C code.
 - CompCert's guarantee covers translation from C to assembly; it does not
@@ -923,7 +1192,7 @@ so CI builds with `gcc-14` (§12).
 - No benchmark numbers are claimed. A reproducible measurement would record
   the interpreter version, hardware, shape, iteration count and median.
 
-## 15. Design philosophy
+## 16. Design philosophy
 
 The design inherits:
 
@@ -944,10 +1213,12 @@ The engine has to stay hermetic:
 - explicit ownership, a cache-aligned bump pool, bounds checks on every
   indexed access, and memory accounting (`hao_memory_report`).
 
-## 16. Documentation index
+## 17. Documentation index
 
 | Document | Contents |
 |----------|----------|
+| `grammar/hao.ebnf` | the grammar of the HAΩ language (`.hao`), checked against the parser |
+| `linguist/README.md` | the Linguist kit and the honest status of the GitHub language entry |
 | `docs/grammar.md` | canonical EBNF of the intended surface syntax |
 | `docs/compatibility.md` | concepts inherited, modified or rejected from BQN, APL and Klong |
 | `docs/operators/README.md` | operator inventory skeleton (Section III) |
@@ -957,7 +1228,7 @@ The engine has to stay hermetic:
 | `docs/references/bibliography.md` | background references |
 | `docs/ASSET-CREDITS.md` | SVG provenance; no photographs committed |
 
-## 17. Glossary
+## 18. Glossary
 
 - **HAΩ / HERMETIC-Ω**: the project name.
 - **Hermetic**: deterministic, with no undeclared external state or network.
@@ -966,7 +1237,7 @@ The engine has to stay hermetic:
 - **Selfie**: `F˘ x` ≡ `x F x` in the HAΩ dialect.
 - **Proposed**: specified but not implemented in the current tree.
 
-## 18. Credits
+## 19. Credits
 
 - **Author:** Ahmad Ali Parr, team **NO reply**.
 - **Diagrams:** original SVG compositions; see `docs/ASSET-CREDITS.md`.
@@ -976,7 +1247,7 @@ The engine has to stay hermetic:
   - CBQN (dzaima) is the reference for the plain-BQN tests.
   - Neither is a dependency of the repository.
 
-## 19. License
+## 20. License
 
 HERMETIC-Ω is dual-licensed. You may use it under either:
 
@@ -995,7 +1266,7 @@ notice, the License-ID and the covenant line:
 > Hark, though this node be but a spark,<br>
 > Its covenant endureth through the dark.
 
-### 19.1 File headers
+### 20.1 File headers
 
 Every source and text file starts with the same notice in its own comment
 syntax. Here it is in a C file (`src/array.c`):
