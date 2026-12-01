@@ -741,7 +741,7 @@ The geometric and manifold glyphs call the C engine:
 | `x ∡ y` | geodesic distance | `hao_sphere_distance` (`•hao.Distance`) |
 | `x ⌁ y` | geodesic midpoint | `hao_geodesic` at $`t = \tfrac{1}{2}`$ |
 | `a ⊗ b` | tensor (outer) product | `hao_outer` |
-| `a ⟂ b` | orthogonality test: 1 when $`\lvert a\cdot b\rvert < 10^{-8}`$ | `hao_inner` |
+| `a ⟂ b` | orthogonality test: 1 when $`\lvert a\cdot b\rvert \lt 10^{-8}`$ | `hao_inner` |
 
 For a unit vector $`x`$ and a tangent vector $`v`$ ($`x\cdot v = 0`$), `x ⇝ v` is
 
