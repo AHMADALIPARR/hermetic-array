@@ -10,6 +10,8 @@
 # Builds the original sources and the additions with Makefile.ext and runs
 # every C and BQN test with GCC, Clang, ASan/UBSan, and CompCert. The plain-BQN
 # test file is also checked against CBQN as the reference implementation.
+# The HAΩ language (.hao) tests run in every job through Makefile.hao, and the
+# nix job builds and tests everything through `nix flake check`.
 
 name: CI
 
@@ -39,6 +41,8 @@ jobs:
         run: ${{ matrix.cc }} --version
       - name: Build and test
         run: make -f Makefile.ext CC=${{ matrix.cc }} check
+      - name: HAΩ language tests
+        run: make -f Makefile.hao CC=${{ matrix.cc }} hao-check
 
   sanitizers:
     name: gcc-14 ASan+UBSan / make -f Makefile.ext check
@@ -53,6 +57,14 @@ jobs:
           CFLAGS="-std=c11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -D_POSIX_C_SOURCE=200809L -I src"
           LDFLAGS="-lm -fsanitize=address,undefined"
           check
+      - name: HAΩ language tests with sanitizers
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >
+          make -f Makefile.hao CC=gcc-14 OBJDIR=obj-asan BINDIR=bin-asan
+          CFLAGS="-std=c11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -D_POSIX_C_SOURCE=200809L -I src"
+          LDFLAGS="-lm -fsanitize=address,undefined"
+          hao-check
 
   cbqn-reference:
     name: CBQN reference for plain-BQN tests
@@ -75,6 +87,10 @@ jobs:
         run: |
           make -f Makefile.ext CC=gcc-14 bin-gcc-14/hao-bqn
           CBQN=$PWD/cbqn/BQN sh tests/run_bqn_tests.sh bin-gcc-14/hao-bqn
+      - name: Build hao-lang and run the .hao tests with CBQN cross-check
+        run: |
+          make -f Makefile.hao CC=gcc-14 bin-gcc-14/hao-lang
+          CBQN=$PWD/cbqn/BQN sh tests/run_hao_tests.sh bin-gcc-14/hao-lang
 
   compcert:
     name: CompCert 3.18 / make -f Makefile.ext check
@@ -107,3 +123,17 @@ jobs:
         run: /opt/compcert/bin/ccomp -version
       - name: Build and test with CompCert
         run: make -f Makefile.ext CC=/opt/compcert/bin/ccomp check
+      - name: HAΩ language tests with CompCert
+        run: make -f Makefile.hao CC=/opt/compcert/bin/ccomp hao-check
+
+  nix:
+    name: nix flake check (GCC 14, Clang, ASan+UBSan, CompCert 3.18)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Pinned nixpkgs
+        run: nix flake metadata
+      - name: nix flake check
+        run: nix flake check -L
